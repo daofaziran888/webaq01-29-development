@@ -37,7 +37,7 @@
       </span>
     </p>
 
-    <!-- 跨模块关联面板 -->
+    <!-- 跨模块关联面板：只有手动展开才获取关联模块资源 -->
     <div v-if="showCrossPanel && crossModules.length > 0" class="cross-panel" data-testid="cross-panel">
       <h4>跨模块关联数据</h4>
       <div v-for="mod in crossModules" :key="mod.moduleKey" class="cross-section">
@@ -58,7 +58,7 @@
       </div>
     </div>
 
-    <form class="filter-bar" @submit.prevent="reload">
+    <form class="filter-bar" @submit.prevent="reload(1)">
       <label v-for="field in filterFields" :key="field" class="filter-item">
         <span>{{ field }}</span>
         <input v-model="filters[field]" :data-testid="`filter-${field}`" :placeholder="`按${field}检索`" />
@@ -67,16 +67,57 @@
       <button class="btn ghost" data-testid="reset" type="button" @click="resetFilters">重置条件</button>
     </form>
 
+    <!-- 批量办理栏：多选核查记录后一次提交 -->
+    <div v-if="supportsBatch" class="batch-bar" data-testid="batch-bar">
+      <label class="batch-select-all">
+        <input
+          type="checkbox"
+          data-testid="select-page"
+          :checked="pageAllSelected"
+          :indeterminate="pageSomeSelected && !pageAllSelected"
+          @change="togglePageSelection"
+        />
+        本页全选
+      </label>
+      <span class="batch-count" data-testid="selected-count">已选 {{ selectedIds.size }} 条（跨页保留）</span>
+      <button
+        class="btn primary"
+        data-testid="batch-submit"
+        type="button"
+        :disabled="batchRunning || selectedIds.size === 0"
+        @click="submitBatch"
+      >
+        {{ batchRunning ? '批量提交中…' : `批量${batchAction}（${selectedIds.size}）` }}
+      </button>
+      <button class="btn ghost" type="button" :disabled="selectedIds.size === 0" @click="selectedIds.clear()">
+        清空选择
+      </button>
+    </div>
+
     <div class="table-scroll"><table class="data-table">
       <thead>
         <tr>
+          <th v-if="supportsBatch" class="col-check">选择</th>
           <th v-for="column in meta.fields" :key="column">{{ column }}</th>
           <th>当前状态</th>
           <th>可执行动作</th>
         </tr>
       </thead>
       <tbody>
-        <tr v-for="row in rows" :key="String(row.id)" :data-testid="`row-${row.id}`" :data-status="String(row.status)">
+        <tr
+          v-for="row in rows"
+          :key="String(row.id)"
+          :data-testid="`row-${row.id}`"
+          :data-status="String(row.status)"
+        >
+          <td v-if="supportsBatch" class="col-check">
+            <input
+              type="checkbox"
+              :data-testid="`select-row-${row.id}`"
+              :value="Number(row.id)"
+              v-model="selectedRowValues"
+            />
+          </td>
           <td v-for="column in meta.fields" :key="column">{{ row[column] ?? '—' }}</td>
           <td>{{ row.status }}</td>
           <td class="row-actions">
@@ -90,15 +131,31 @@
             >
               {{ action }}
             </button>
+            <button
+              v-if="meta.key === 'handover' && row.pending && String(row['关联设备'])"
+              class="link"
+              type="button"
+              :data-testid="`claim-${row.id}`"
+              @click="claimRow(row)"
+            >
+              领取
+            </button>
           </td>
         </tr>
         <tr v-if="!rows.length">
-          <td :colspan="meta.fields.length + 2" class="empty-state">
+          <td :colspan="meta.fields.length + (supportsBatch ? 2 : 1)" class="empty-state">
             暂无{{ meta.name }}数据，可先登记{{ meta.entity }}
           </td>
         </tr>
       </tbody>
     </table></div>
+
+    <!-- 分页：4000 条记录也只渲染当前页，主线程不被长列表拖住 -->
+    <nav v-if="totalPages > 1" class="pager" data-testid="pager">
+      <button class="btn" type="button" :disabled="page === 1" @click="reload(page - 1)">上一页</button>
+      <span class="pager-info">第 {{ page }} / {{ totalPages }} 页，共 {{ total }} 条</span>
+      <button class="btn" type="button" :disabled="page >= totalPages" @click="reload(page + 1)">下一页</button>
+    </nav>
 
     <div v-if="showCreate" class="modal-backdrop" data-testid="create-modal">
       <form class="modal" @submit.prevent="submitCreate">
@@ -129,13 +186,16 @@ import { computed, onMounted, ref, watch } from 'vue'
 
 import {
   createEntry,
+  DEFAULT_PAGE_SIZE,
   downloadEntries,
   listEntries,
   moduleMeta,
   runAction as applyAction,
+  runBatchAction,
 } from '@/api/local-service'
 import type { EntryRow } from '@/data/types'
 import { allRows } from '@/data/local-store'
+import { touchResource } from '@/data/resources'
 
 // 跨模块消费者
 import { getWaterRecordsForStation, getAirRecordsForStation, getNoiseRecordsForStation, getPatrolPathsForStation, getAlertSummaryForStation, getDevicesForStation } from '@/domain/station'
@@ -143,21 +203,20 @@ import { submitWaterWithAlertCheck } from '@/domain/water'
 import { checkNoiseAndAlert } from '@/domain/noise'
 import { checkAirAndAlert } from '@/domain/air'
 import { createAuditForLabReport } from '@/domain/lab'
-import { checkCalibrationAndAlert, updateDeviceOnCalibration } from '@/domain/calibration'
 import { sectionMonitoringSnapshot } from '@/domain/flow'
 import { buildSampleTrace, suggestCalibrationForSample } from '@/domain/transfer'
-import { createHandoverTodoForOverdueDevice } from '@/domain/device'
+import { createHandoverTodoForOverdueDevice, reviewDevice } from '@/domain/device'
 import { createHandoverOnAlertConfirm } from '@/domain/alert'
 import { createAuditOnMonthlyConfirm } from '@/domain/monthly'
-import { handoverSummaryForPerson, generateHandoverPatrolReminder } from '@/domain/handover'
+import { claimReviewTodo, claimTodoByDevice, generateHandoverPatrolReminder } from '@/domain/handover'
 import { rejectAuditAndRevert } from '@/domain/audit'
-import { planktonEcologicalIndicator } from '@/domain/plankton'
-import { sedimentFlowJointTrend } from '@/domain/sediment'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)
 const rows = ref<EntryRow[]>([])
 const total = ref(0)
+const page = ref(1)
+const pageSize = DEFAULT_PAGE_SIZE
 const errorMessage = ref('')
 const sideEffectNote = ref('')
 const filters = ref<Record<string, string>>({})
@@ -166,6 +225,64 @@ const showCreate = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
 const showCrossPanel = ref(false)
+
+// 批量办理：目前标样核查支持多选一次提交，选择跨页保留
+const supportsBatch = computed(() => props.moduleKey === 'calibration')
+const batchAction = computed(() => (props.moduleKey === 'calibration' ? '完成核查' : meta.actions[0]))
+const selectedIds = ref<Set<number>>(new Set())
+const batchRunning = ref(false)
+// v-model 绑定的复选框值（当前页），与 selectedIds 双向同步
+const selectedRowValues = ref<number[]>([])
+
+const pageAllSelected = computed(
+  () => rows.value.length > 0 && rows.value.every((r) => selectedIds.value.has(Number(r.id))),
+)
+const pageSomeSelected = computed(() => rows.value.some((r) => selectedIds.value.has(Number(r.id))))
+
+watch(selectedRowValues, (values) => {
+  const pageIds = new Set(rows.value.map((r) => Number(r.id)))
+  const next = new Set(selectedIds.value)
+  for (const id of pageIds) next.delete(id)
+  for (const id of values) next.add(id)
+  selectedIds.value = next
+})
+
+watch(rows, () => {
+  selectedRowValues.value = rows.value
+    .map((r) => Number(r.id))
+    .filter((id) => selectedIds.value.has(id))
+})
+
+function togglePageSelection() {
+  const pageIds = rows.value.map((r) => Number(r.id))
+  const next = new Set(selectedIds.value)
+  if (pageAllSelected.value) {
+    for (const id of pageIds) next.delete(id)
+  } else {
+    for (const id of pageIds) next.add(id)
+  }
+  selectedIds.value = next
+  selectedRowValues.value = pageIds.filter((id) => next.has(id))
+}
+
+async function submitBatch() {
+  if (selectedIds.value.size === 0) return
+  batchRunning.value = true
+  errorMessage.value = ''
+  try {
+    const ids = [...selectedIds.value]
+    const result = await runBatchAction(props.moduleKey, ids, batchAction.value)
+    sideEffectNote.value = result.message
+    if (!result.ok) errorMessage.value = result.message
+    selectedIds.value = new Set()
+    selectedRowValues.value = []
+    await reload(page.value)
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '批量办理失败'
+  } finally {
+    batchRunning.value = false
+  }
+}
 
 // 跨模块关联
 const hasCrossModules = computed(() => {
@@ -255,6 +372,7 @@ function buildCrossPanelData() {
           rows: [],
         },
       ]
+      void snap
     }
   } else if (props.moduleKey === 'transfer') {
     const confirmedTransfer = rows.value.find((r) => r.status === '已确认')
@@ -274,18 +392,23 @@ function buildCrossPanelData() {
     const handover = rows.value[rows.value.length - 1]
     if (handover) {
       const person = String(handover['交班人员'] || '')
-      const summary = handoverSummaryForPerson(person)
+      // 展开时才获取设备/报警/审核资源，不提前请求
+      touchResource('device', 'cross-handover')
+      touchResource('alert', 'cross-handover')
+      touchResource('audit', 'cross-handover')
       crossModules.value = [
         {
-          moduleKey: 'summary',
-          label: `交班汇总：待处理 ${summary.totalPendingItems} 项`,
-          columns: [],
-          rows: [],
+          moduleKey: 'device',
+          label: `可领取设备（按真实设备编号）`,
+          columns: ['设备编号', '校准状态', '核查依据', 'status'],
+          rows: allRows()['device'].filter((d) => String(d['负责人']).includes(person) || d.pending),
         },
       ]
     }
   }
 }
+
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize)))
 
 const stats = computed(() => [
   { label: meta.metrics[0], value: total.value },
@@ -304,7 +427,7 @@ const statusSummary = computed(() =>
 
 function resetFilters() {
   filters.value = {}
-  void reload()
+  void reload(1)
 }
 
 async function exportRows() {
@@ -329,7 +452,7 @@ async function submitCreate() {
     const result = await createEntry(meta.key, createValues.value)
     if (!result.ok) throw new Error(result.message)
     showCreate.value = false
-    await reload()
+    await reload(1)
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '登记失败'
   } finally {
@@ -341,6 +464,15 @@ async function runActionWithSideEffect(action: string, row: EntryRow) {
   errorMessage.value = ''
   sideEffectNote.value = ''
   try {
+    // 标样核查的「完成核查」统一走批量编排：单条也享受幂等、并发锁与设备/交班回写
+    if (props.moduleKey === 'calibration' && action === '完成核查') {
+      const result = await runBatchAction('calibration', [Number(row.id)], '完成核查')
+      sideEffectNote.value = result.message
+      if (!result.ok) errorMessage.value = result.message
+      await reload(page.value)
+      return
+    }
+
     const result = await applyAction(meta.key, Number(row.id), action)
     if (!result.ok) throw new Error(result.message)
 
@@ -348,11 +480,33 @@ async function runActionWithSideEffect(action: string, row: EntryRow) {
     const note = applyCrossModuleSideEffect(action, row)
     if (note) sideEffectNote.value = note
 
-    await reload()
+    await reload(page.value)
     if (showCrossPanel.value) buildCrossPanelData()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'
   }
+}
+
+/** 接班人按真实设备编号领取：可使用→正常巡检，待复核→引导先领复核。 */
+async function claimRow(row: EntryRow) {
+  errorMessage.value = ''
+  const deviceCode = String(row['关联设备'] || '')
+  const kind = String(row['待办类型'] || '')
+  const receiver = '接班人'
+  if (kind === '复核') {
+    const r = claimReviewTodo(deviceCode, receiver)
+    sideEffectNote.value = r.message
+    // 领走复核任务后，可直接在此办理设备复核（默认通过：核验这批标样不影响本台）
+    if (r.ok) {
+      const review = reviewDevice(deviceCode, true, '接班复核确认本台不受本批标样影响')
+      sideEffectNote.value = `${r.message}；${review.message}`
+    }
+  } else {
+    const r = claimTodoByDevice(deviceCode, receiver)
+    sideEffectNote.value = r.message
+    if (!r.ok) errorMessage.value = r.message
+  }
+  await reload(page.value)
 }
 
 function applyCrossModuleSideEffect(action: string, row: EntryRow): string {
@@ -376,14 +530,6 @@ function applyCrossModuleSideEffect(action: string, row: EntryRow): string {
     if (alert) notes.push(`气体超标，已生成报警 #${alert.id}`)
   }
 
-  // 标样核查完成 → 核查结果异常报警 + 设备状态更新
-  if (props.moduleKey === 'calibration' && action === '完成核查') {
-    const alert = checkCalibrationAndAlert(row)
-    if (alert) notes.push(`核查异常，已生成报警 #${alert.id}`)
-    const { message } = updateDeviceOnCalibration(row)
-    notes.push(message)
-  }
-
   // 分析报告生成 → 触发审核
   if (props.moduleKey === 'lab' && action === '生成报告') {
     const audit = createAuditForLabReport(row)
@@ -396,7 +542,7 @@ function applyCrossModuleSideEffect(action: string, row: EntryRow): string {
     if (audit) notes.push(`已生成审核任务 #${audit.id}`)
   }
 
-  // 超标报警确认 → 生成班次交班
+  // 超标报警确认 → 生成班次交班（幂等去重）
   if (props.moduleKey === 'alert' && action === '发出报警') {
     const todo = createHandoverOnAlertConfirm(row)
     if (todo) notes.push(`已生成交班待办 #${todo.id}`)
@@ -432,14 +578,15 @@ function applyCrossModuleSideEffect(action: string, row: EntryRow): string {
 }
 
 let requestNumber = 0
-async function reload() {
+async function reload(targetPage = page.value) {
   const current = ++requestNumber
   errorMessage.value = ''
   try {
-    const payload = await listEntries(meta.key, filters.value)
+    const payload = await listEntries(meta.key, filters.value, targetPage, pageSize)
     if (current !== requestNumber) return
     rows.value = payload.items
     total.value = payload.total
+    page.value = payload.page
     if (showCrossPanel.value) buildCrossPanelData()
   } catch (error) {
     if (current === requestNumber) errorMessage.value = error instanceof Error ? error.message : '业务列表读取失败'
@@ -450,5 +597,5 @@ watch(showCrossPanel, (val) => {
   if (val) buildCrossPanelData()
 })
 
-onMounted(reload)
+onMounted(() => reload(1))
 </script>

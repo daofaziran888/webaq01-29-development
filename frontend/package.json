@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "perf:e2e": "node scripts/perf-e2e.mjs"
   },
   "dependencies": {
     "vue": "^3.4.21",

@@ -1,4 +1,5 @@
 import { listRows, saveRows } from '@/data/local-store'
+import { ensureHandoverTodoForAlert } from '@/domain/handover'
 import type { EntryRow } from '@/data/types'
 
 export const MODULE = 'alert'
@@ -55,25 +56,10 @@ export function alertSummaryByProject(): Record<string, number> {
   return summary
 }
 
-/** 确认报警后生成班次交班待办（写入者：alert→handover） */
+/** 确认报警后生成班次交班待办（写入者：alert→handover，按报警来源幂等去重）。 */
 export function createHandoverOnAlertConfirm(alertRow: EntryRow): EntryRow | null {
   if (alertRow.status !== '已确认') return null
-  const handoverRows = listRows('handover')
-  const id = Math.max(0, ...handoverRows.map((r) => Number(r.id) || 0)) + 1
-  const todo: EntryRow = {
-    id,
-    status: '草稿',
-    pending: true,
-    abnormal: true,
-    交班人员: String(alertRow['负责人'] || '当前班次'),
-    接班人员: '下一班次',
-    待办事项: `超标报警待处理：${alertRow['监测项目']} - ${alertRow['超标倍数']}`,
-    登记编号: `HAND-${String(id).padStart(4, '0')}`,
-    负责人: String(alertRow['通知对象'] || '值班员'),
-    生效版本: `v1.${id}`,
-    附注: `关联报警#${alertRow.id}`,
-  }
-  saveRows('handover', [...handoverRows, todo])
+  const { todo } = ensureHandoverTodoForAlert(alertRow)
   return todo
 }
 

@@ -1,10 +1,15 @@
 import { MODULE_BY_KEY } from '@/data/modules'
 import { allRows, listRows, resetRows, saveRows } from '@/data/local-store'
-import type { ActionResult, EntryRow, ModuleMeta, OverviewResult, PageResult } from '@/data/types'
+import { touchResource } from '@/data/resources'
+import type { ActionResult, BatchActionResult, BatchItemResult, EntryRow, ModuleMeta, OverviewResult, PageResult } from '@/data/types'
 import { domainFor } from '@/domain'
+import { completeCalibrationBatch } from '@/domain/calibration'
 
 // 会写进数据的「往回走」动作：命中就把这条记录标成异常态，看板上能一眼看出来。
 const NEGATIVE_ACTIONS = ['撤回', '撤销', '作废', '拒绝', '驳回', '停用', '忽略', '下线', '回滚']
+
+// 列表默认每页条数：4000 条记录也只渲染当前页，避免一次性撑爆主线程。
+export const DEFAULT_PAGE_SIZE = 25
 
 export function moduleMeta(key: string): ModuleMeta {
   const meta = MODULE_BY_KEY.get(key)
@@ -24,9 +29,30 @@ export function filterRows(rows: EntryRow[], filters: Record<string, string>): E
   )
 }
 
-export function listEntries(key: string, filters: Record<string, string> = {}): PageResult {
+/** 列表读取：只获取当前模块会用到的浏览器资源，并按页切片。 */
+export function listEntries(
+  key: string,
+  filters: Record<string, string> = {},
+  page = 1,
+  size = DEFAULT_PAGE_SIZE,
+): PageResult {
+  touchResource(key, `listEntries:${page}`)
   const matched = filterRows(listRows(key), filters)
-  return { items: matched, total: matched.length, page: 1, size: matched.length }
+  const safeSize = Math.max(1, size)
+  const safePage = Math.max(1, page)
+  const start = (safePage - 1) * safeSize
+  return {
+    items: matched.slice(start, start + safeSize),
+    total: matched.length,
+    page: safePage,
+    size: safeSize,
+  }
+}
+
+/** 不带分页的全量匹配结果（筛选/批量选择需要跨页 id 时使用，仍只触达当前模块资源）。 */
+export function listAllMatched(key: string, filters: Record<string, string> = {}): EntryRow[] {
+  touchResource(key, 'listAllMatched')
+  return filterRows(listRows(key), filters)
 }
 
 export function createEntry(key: string, values: Record<string, string>): ActionResult {
@@ -79,6 +105,79 @@ export function runAction(key: string, id: number, action: string): ActionResult
   return { ok: true, message: `${meta.entity}已${action}，当前状态「${target}」` }
 }
 
+/**
+ * 批量动作入口。
+ * 标样核查的「完成核查」走专属批量编排（设备回写、报警、交班待办、幂等与并发锁都在领域层）；
+ * 其他模块按通用状态机逐条落盘。
+ */
+export async function runBatchAction(
+  key: string,
+  ids: number[],
+  action: string,
+): Promise<BatchActionResult> {
+  const meta = moduleMeta(key)
+  if (!domainFor(key).actionTarget(action)) {
+    return {
+      ok: false,
+      message: `${meta.entity}没有登记「${action}」这个动作`,
+      requested: ids.length,
+      applied: 0,
+      skipped: ids.length,
+      items: [],
+      alertIds: [],
+      handoverIds: [],
+      deviceCodes: [],
+    }
+  }
+
+  if (key === 'calibration' && action === '完成核查') {
+    return completeCalibrationBatch(ids)
+  }
+
+  return genericBatch(key, ids, action)
+}
+
+function genericBatch(key: string, ids: number[], action: string): BatchActionResult {
+  const meta = moduleMeta(key)
+  const target = domainFor(key).actionTarget(action) as string
+  const rows = listRows(key)
+  const idSet = new Set(ids.map((v) => Number(v)))
+  const items: BatchItemResult[] = []
+  let applied = 0
+  const next = rows.map((row) => {
+    if (!idSet.has(Number(row.id))) return row
+    if (row.status === target) {
+      items.push({ id: Number(row.id), ok: true, applied: false, message: `#${row.id} 已是「${target}」，跳过` })
+      return row
+    }
+    if (row.status === '已撤回') {
+      items.push({ id: Number(row.id), ok: false, applied: false, message: `#${row.id} 已撤回，不能办理` })
+      return row
+    }
+    applied += 1
+    items.push({ id: Number(row.id), ok: true, applied: true, message: `#${row.id} 已${action}` })
+    const lastStatus = meta.statuses[meta.statuses.length - 1]
+    return {
+      ...row,
+      status: target,
+      pending: target !== lastStatus && target !== '已确认',
+      abnormal: NEGATIVE_ACTIONS.some((verb) => action.startsWith(verb)),
+    }
+  })
+  saveRows(key, next)
+  return {
+    ok: true,
+    message: `${meta.entity}批量${action}：提交 ${ids.length} 条，实际处置 ${applied} 条`,
+    requested: ids.length,
+    applied,
+    skipped: ids.length - applied,
+    items,
+    alertIds: [],
+    handoverIds: [],
+    deviceCodes: [],
+  }
+}
+
 export function resetModule(key: string): PageResult {
   resetRows(key)
   return listEntries(key)
@@ -100,7 +199,7 @@ export function exportEntries(
   for (const row of filterRows(listRows(key), filters)) {
     lines.push([row.id, ...meta.fields.map((field) => row[field] ?? ''), row.status].map(csvCell).join(','))
   }
-  return { filename: `${meta.key}.csv`, content: `\uFEFF${lines.join('\n')}` }
+  return { filename: `${meta.key}.csv`, content: `﻿${lines.join('\n')}` }
 }
 
 export function downloadEntries(key: string, filters: Record<string, string> = {}): void {

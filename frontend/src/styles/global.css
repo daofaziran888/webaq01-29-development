@@ -253,3 +253,29 @@ h2 {
 }
 .status-legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 10px; font-size: 12px; color: var(--muted); }
 .legend-item { background: #eef2f7; border-radius: 999px; padding: 2px 10px; }
+
+/* 批量办理栏与分页 */
+.batch-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #f7f9fc;
+}
+.batch-select-all { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.batch-count { font-size: 13px; color: var(--muted); }
+.col-check { width: 42px; text-align: center; }
+.col-check input { margin: 0 auto; }
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 12px;
+}
+.pager-info { font-size: 13px; color: var(--muted); }
+.side-effect-note { color: #1d6f42; }

@@ -1,4 +1,5 @@
 import { SEED_ROWS } from './seed'
+import { touchResource } from './resources'
 import type { EntryRow } from './types'
 
 // 本地持久化：数据放在 localStorage 里，刷新、关掉再打开都还在。
@@ -36,11 +37,22 @@ export function allRows(): Record<string, EntryRow[]> {
   return cache
 }
 
+/**
+ * 读取某模块资源：只有真正访问该模块（列表、关联查询、跨模块写入）时才登记一次资源获取。
+ * 未访问的模块（例如还没打开的设备复核页面）不会提前请求。
+ */
 export function listRows(key: string): EntryRow[] {
+  touchResource(key, 'listRows')
+  return allRows()[key] ?? []
+}
+
+/** 领域层内部批量编排时使用：不重复登记资源访问，避免一次批量办理刷出 4000 条资源日志。 */
+export function rowsOf(key: string): EntryRow[] {
   return allRows()[key] ?? []
 }
 
 export function saveRows(key: string, rows: EntryRow[]): void {
+  touchResource(key, 'saveRows')
   const next = { ...allRows(), [key]: rows }
   cache = next
   if (typeof window !== 'undefined' && window.localStorage) {

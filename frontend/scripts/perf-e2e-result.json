@@ -1,0 +1,363 @@
+{
+  "url": "http://127.0.0.1:5173",
+  "timestamp": "2026-12-09T08:45:10.527Z",
+  "longTasks": {
+    "firstBatch": {
+      "observerTasks": [],
+      "cdp": {
+        "taskDuration": 7.366,
+        "scriptDuration": 6.01
+      }
+    },
+    "steadyBatches": [
+      {
+        "observerTasks": [],
+        "cdp": {
+          "taskDuration": 2.859,
+          "scriptDuration": 2.12
+        }
+      },
+      {
+        "observerTasks": [],
+        "cdp": {
+          "taskDuration": 3.001,
+          "scriptDuration": 2.124
+        }
+      },
+      {
+        "observerTasks": [],
+        "cdp": {
+          "taskDuration": 7.274,
+          "scriptDuration": 3.734
+        }
+      },
+      {
+        "observerTasks": [],
+        "cdp": {
+          "taskDuration": 2.698,
+          "scriptDuration": 1.827
+        }
+      }
+    ],
+    "maxSteadyTask": 0,
+    "firstBatchMaxTask": 0,
+    "cdpTaskDurations": {
+      "first": 7.366,
+      "steadyMax": 7.274
+    }
+  },
+  "lazyResources": {
+    "onCalibrationPage": [
+      "calibration"
+    ],
+    "sessionTrace": [
+      "calibration"
+    ],
+    "afterDevicePage": [
+      "calibration",
+      "device",
+      "handover",
+      "alert"
+    ]
+  },
+  "scenarios": {
+    "allPass": {
+      "devices": [
+        {
+          "code": "DEVI-0040",
+          "校准状态": "可使用",
+          "核查依据": "批次BATCH-ZB/标样CAL-ZB40/结论合格/核查#40",
+          "pending": false,
+          "abnormal": false
+        },
+        {
+          "code": "DEVI-0041",
+          "校准状态": "可使用",
+          "核查依据": "批次BATCH-ZB/标样CAL-ZB41/结论合格/核查#41",
+          "pending": false,
+          "abnormal": false
+        }
+      ],
+      "alerts": [],
+      "handovers": [
+        {
+          "设备": "DEVI-0040",
+          "类型": "巡检",
+          "pending": true,
+          "事项": "设备 DEVI-0040 校准合格，接班后按常规巡检领取"
+        },
+        {
+          "设备": "DEVI-0041",
+          "类型": "巡检",
+          "pending": true,
+          "事项": "设备 DEVI-0041 校准合格，接班后按常规巡检领取"
+        }
+      ],
+      "calibrations": [
+        {
+          "id": 40,
+          "标样": "CAL-ZB40",
+          "状态": "已确认",
+          "结果": "合格"
+        },
+        {
+          "id": 41,
+          "标样": "CAL-ZB41",
+          "状态": "已确认",
+          "结果": "合格"
+        }
+      ]
+    },
+    "mixed": {
+      "devices": [
+        {
+          "code": "DEVI-0040",
+          "校准状态": "待复核",
+          "核查依据": "批次BATCH-ZB/标样CAL-ZB40/结论合格/核查#40",
+          "pending": true,
+          "abnormal": true
+        },
+        {
+          "code": "DEVI-0041",
+          "校准状态": "待复核",
+          "核查依据": "批次BATCH-ZB/标样CAL-ZB41/结论异常-偏差超限/核查#41",
+          "pending": true,
+          "abnormal": true
+        }
+      ],
+      "alerts": [
+        {
+          "项目": "标样核查-CAL-ZB41",
+          "附注": "由标样核查#41触发"
+        }
+      ],
+      "handovers": [
+        {
+          "设备": "DEVI-0040",
+          "类型": "复核",
+          "pending": true,
+          "事项": "设备 DEVI-0040 标样核查存疑，接班后需复核本批标样是否影响该设备"
+        },
+        {
+          "设备": "DEVI-0041",
+          "类型": "复核",
+          "pending": true,
+          "事项": "设备 DEVI-0041 标样核查存疑，接班后需复核本批标样是否影响该设备"
+        }
+      ],
+      "calibrations": [
+        {
+          "id": 40,
+          "标样": "CAL-ZB40",
+          "状态": "已确认",
+          "结果": "合格"
+        },
+        {
+          "id": 41,
+          "标样": "CAL-ZB41",
+          "状态": "已确认",
+          "结果": "异常-偏差超限"
+        }
+      ]
+    },
+    "replay": {
+      "note": "批量核查完成：提交 2 条，实际处置 0 条，跳过 2 条",
+      "before": {
+        "devices": [
+          {
+            "code": "DEVI-0040",
+            "校准状态": "待复核",
+            "核查依据": "批次BATCH-ZB/标样CAL-ZB40/结论合格/核查#40",
+            "pending": true,
+            "abnormal": true
+          },
+          {
+            "code": "DEVI-0041",
+            "校准状态": "待复核",
+            "核查依据": "批次BATCH-ZB/标样CAL-ZB41/结论异常-偏差超限/核查#41",
+            "pending": true,
+            "abnormal": true
+          }
+        ],
+        "alerts": [
+          {
+            "项目": "标样核查-CAL-ZB41",
+            "附注": "由标样核查#41触发"
+          }
+        ],
+        "handovers": [
+          {
+            "设备": "DEVI-0040",
+            "类型": "复核",
+            "pending": true,
+            "事项": "设备 DEVI-0040 标样核查存疑，接班后需复核本批标样是否影响该设备"
+          },
+          {
+            "设备": "DEVI-0041",
+            "类型": "复核",
+            "pending": true,
+            "事项": "设备 DEVI-0041 标样核查存疑，接班后需复核本批标样是否影响该设备"
+          }
+        ],
+        "calibrations": [
+          {
+            "id": 40,
+            "标样": "CAL-ZB40",
+            "状态": "已确认",
+            "结果": "合格"
+          },
+          {
+            "id": 41,
+            "标样": "CAL-ZB41",
+            "状态": "已确认",
+            "结果": "异常-偏差超限"
+          }
+        ]
+      },
+      "after": {
+        "devices": [
+          {
+            "code": "DEVI-0040",
+            "校准状态": "待复核",
+            "核查依据": "批次BATCH-ZB/标样CAL-ZB40/结论合格/核查#40",
+            "pending": true,
+            "abnormal": true
+          },
+          {
+            "code": "DEVI-0041",
+            "校准状态": "待复核",
+            "核查依据": "批次BATCH-ZB/标样CAL-ZB41/结论异常-偏差超限/核查#41",
+            "pending": true,
+            "abnormal": true
+          }
+        ],
+        "alerts": [
+          {
+            "项目": "标样核查-CAL-ZB41",
+            "附注": "由标样核查#41触发"
+          }
+        ],
+        "handovers": [
+          {
+            "设备": "DEVI-0040",
+            "类型": "复核",
+            "pending": true,
+            "事项": "设备 DEVI-0040 标样核查存疑，接班后需复核本批标样是否影响该设备"
+          },
+          {
+            "设备": "DEVI-0041",
+            "类型": "复核",
+            "pending": true,
+            "事项": "设备 DEVI-0041 标样核查存疑，接班后需复核本批标样是否影响该设备"
+          }
+        ],
+        "calibrations": [
+          {
+            "id": 40,
+            "标样": "CAL-ZB40",
+            "状态": "已确认",
+            "结果": "合格"
+          },
+          {
+            "id": 41,
+            "标样": "CAL-ZB41",
+            "状态": "已确认",
+            "结果": "异常-偏差超限"
+          }
+        ]
+      }
+    }
+  },
+  "assertions": [
+    {
+      "name": "资源懒加载：核查列表只获取 calibration 资源",
+      "pass": true,
+      "detail": "当前页=[\"calibration\"] 会话轨迹=[\"calibration\"]"
+    },
+    {
+      "name": "4000 条记录列表只渲染当前页（分页生效）",
+      "pass": true,
+      "detail": "当前 DOM 行数=25"
+    },
+    {
+      "name": "分页器显示总条数 4000",
+      "pass": true,
+      "detail": "第 1 / 160 页，共 4000 条"
+    },
+    {
+      "name": "正常批量办理最长主线程任务 ≤ 70ms",
+      "pass": true,
+      "detail": "observer 最大=0ms；CDP 单批 TaskDuration 最大=7.274ms"
+    },
+    {
+      "name": "首笔办理任务量级与基线相当（≤ 100ms）",
+      "pass": true,
+      "detail": "首笔 observer 最大=0ms（基线曾出现 98ms）；CDP TaskDuration=7.366ms"
+    },
+    {
+      "name": "场景一 均合格：两台设备可使用",
+      "pass": true,
+      "detail": "[{\"code\":\"DEVI-0040\",\"校准状态\":\"可使用\",\"核查依据\":\"批次BATCH-ZB/标样CAL-ZB40/结论合格/核查#40\",\"pending\":false,\"abnormal\":false},{\"code\":\"DEVI-0041\",\"校准状态\":\"可使用\",\"核查依据\":\"批次BATCH-ZB/标样CAL-ZB41/结论合格/核查#41\",\"pending\":false,\"abnormal\":false}]"
+    },
+    {
+      "name": "场景一 均合格：无报警",
+      "pass": true,
+      "detail": "报警数=0"
+    },
+    {
+      "name": "场景一 均合格：各生成一条巡检待办",
+      "pass": true,
+      "detail": "[{\"设备\":\"DEVI-0040\",\"类型\":\"巡检\",\"pending\":true,\"事项\":\"设备 DEVI-0040 校准合格，接班后按常规巡检领取\"},{\"设备\":\"DEVI-0041\",\"类型\":\"巡检\",\"pending\":true,\"事项\":\"设备 DEVI-0041 校准合格，接班后按常规巡检领取\"}]"
+    },
+    {
+      "name": "场景二 混批：异常设备 ZB41 待复核",
+      "pass": true,
+      "detail": "待复核"
+    },
+    {
+      "name": "场景二 混批：合格设备 ZB40 也先待复核（不能确认可使用）",
+      "pass": true,
+      "detail": "待复核"
+    },
+    {
+      "name": "场景二 混批：恰好一条报警且指向 ZB41",
+      "pass": true,
+      "detail": "[{\"项目\":\"标样核查-CAL-ZB41\",\"附注\":\"由标样核查#41触发\"}]"
+    },
+    {
+      "name": "场景二 混批：核查依据已回写两台设备台账",
+      "pass": true,
+      "detail": "[\"批次BATCH-ZB/标样CAL-ZB40/结论合格/核查#40\",\"批次BATCH-ZB/标样CAL-ZB41/结论异常-偏差超限/核查#41\"]"
+    },
+    {
+      "name": "场景二 交班页存在可领取待办行",
+      "pass": true,
+      "detail": "{\"todoRows\":2,\"hasClaimButton\":true}"
+    },
+    {
+      "name": "场景三 重放：报警不重复",
+      "pass": true,
+      "detail": "1→1"
+    },
+    {
+      "name": "场景三 重放：交班待办不重复",
+      "pass": true,
+      "detail": "2→2"
+    },
+    {
+      "name": "场景三 重放：核查仍为已确认且数量不变",
+      "pass": true,
+      "detail": "批量核查完成：提交 2 条，实际处置 0 条，跳过 2 条"
+    },
+    {
+      "name": "资源懒加载：进入设备/交班页面后才触达 device、handover",
+      "pass": true,
+      "detail": "会话轨迹=[\"calibration\",\"device\",\"handover\",\"alert\"]"
+    },
+    {
+      "name": "资源懒加载：始终未访问的模块（plankton/sediment）从未请求",
+      "pass": true,
+      "detail": "会话轨迹=[\"calibration\",\"device\",\"handover\",\"alert\"]"
+    }
+  ]
+}
